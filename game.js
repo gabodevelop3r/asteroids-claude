@@ -62,6 +62,37 @@ const RADII  = [0, 16, 30, 50];   // por tamaño 1, 2, 3
 const SPEEDS = [0, 85, 55, 32];   // velocidad base por tamaño
 const POINTS = [0, 100, 50, 20];  // puntos por tamaño
 
+// Variante con imagen para asteroides grandes
+// El PNG es de líneas negras sobre fondo blanco (sin alpha): al cargar se invierte
+// a líneas blancas sobre negro y se engrosa, para dibujarlo con mezcla 'lighter'.
+const SPRITE_CHANCE = 0.25;       // probabilidad de que un asteroide grande use la imagen
+const SPRITE_SCALE  = 1.45;       // el contorno ocupa ~70% del PNG; compensa para igualar el radio
+let bigAsteroidSprite = null;     // canvas listo para dibujar (null hasta que cargue)
+
+const BIG_ASTEROID_IMG = new Image();
+BIG_ASTEROID_IMG.onload = () => {
+  const w = BIG_ASTEROID_IMG.naturalWidth;
+  const h = BIG_ASTEROID_IMG.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  // Invertir: dibujar la imagen y aplicar 'difference' con blanco
+  g.drawImage(BIG_ASTEROID_IMG, 0, 0);
+  g.globalCompositeOperation = 'difference';
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, w, h);
+  // Engrosar el trazo desplazando una copia 1px en cada dirección
+  const base = document.createElement('canvas');
+  base.width = w; base.height = h;
+  base.getContext('2d').drawImage(c, 0, 0);
+  g.globalCompositeOperation = 'lighten';
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.drawImage(base, dx, dy);
+  bigAsteroidSprite = c;
+};
+BIG_ASTEROID_IMG.src = 'assets/asteroid-big.png';
+
 class Asteroid {
   constructor(x, y, size = 3) {
     this.x    = x;
@@ -69,6 +100,7 @@ class Asteroid {
     this.size = size;
     this.radius = RADII[size];
     this.dead = false;
+    this.sprite = size === 3 && Math.random() < SPRITE_CHANCE;
 
     const angle = rand(0, Math.PI * 2);
     const speed = SPEEDS[size] + rand(-15, 15);
@@ -105,6 +137,15 @@ class Asteroid {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.rot);
+
+    if (this.sprite && bigAsteroidSprite) {
+      const s = this.radius * 2 * SPRITE_SCALE;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(bigAsteroidSprite, -s / 2, -s / 2, s, s);
+      ctx.restore();
+      return;
+    }
+
     ctx.strokeStyle = '#fff';
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
